@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Target Pop</title><link rel="manifest" href="manifest.webmanifest">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#17324d;font-family:sans-serif;touch-action:none}
+#hud{position:fixed;top:12px;left:0;right:0;text-align:center;color:#fff;font-size:22px;pointer-events:none}
+#vr{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:14px 28px;font-size:18px;border:0;border-radius:8px;background:#ffd23f;display:none}</style></head><body>
+<div id="hud">Tap a target. Drag to look.</div><button id="vr">Enter VR</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x17324d);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);cam.position.y=1.6;cam.rotation.order='YXZ';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);r.xr.enabled=true;document.body.appendChild(r.domElement);
+scene.add(new THREE.GridHelper(40,40,0xffd23f,0x4a6a85));
+const geo=new THREE.SphereGeometry(.3,24,16),targets=[];
+function place(t){const a=(Math.random()-.5)*2,d=4+Math.random()*3;t.position.set(Math.sin(a)*d,.8+Math.random()*2,-Math.cos(a)*d);}
+for(let i=0;i<5;i++){const t=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff5d5d}));place(t);scene.add(t);targets.push(t);}
+let score=0;
+const board=document.createElement('canvas');board.width=512;board.height=128;
+const tex=new THREE.CanvasTexture(board);
+const sign=new THREE.Mesh(new THREE.PlaneGeometry(2,.5),new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+sign.position.set(0,3.2,-5);scene.add(sign);
+function draw(){const g=board.getContext('2d');g.clearRect(0,0,512,128);g.fillStyle='#fff';g.font='bold 72px sans-serif';g.textAlign='center';g.fillText('Score '+score,256,90);tex.needsUpdate=true;}
+draw();
+const ray=new THREE.Raycaster();
+function shoot(){const h=ray.intersectObjects(targets)[0];if(h){place(h.object);score++;draw();}}
+const line=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-8)]);
+for(let i=0;i<2;i++){const c=r.xr.getController(i);c.add(new THREE.Line(line,new THREE.LineBasicMaterial({color:0xffd23f})));
+c.addEventListener('selectstart',()=>{ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion()));shoot();});scene.add(c);}
+let px,py,moved;const el=r.domElement;
+el.onpointerdown=e=>{px=e.clientX;py=e.clientY;moved=0;};
+el.onpointermove=e=>{if(!e.buttons)return;const dx=e.clientX-px,dy=e.clientY-py;moved+=Math.abs(dx)+Math.abs(dy);cam.rotation.y+=dx*.004;cam.rotation.x+=dy*.004;px=e.clientX;py=e.clientY;};
+el.onpointerup=e=>{if(r.xr.isPresenting||moved>10)return;ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);shoot();};
+const btn=document.getElementById('vr');
+async function enter(){const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});r.xr.setSession(s);}
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){btn.style.display='block';btn.onclick=enter;}});
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);};
+r.setAnimationLoop(()=>r.render(scene,cam));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
